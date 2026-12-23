@@ -1,5 +1,5 @@
-import { VOCAB_LIST } from './vocab-data.js';
-import { CASTLE_UPGRADES, getStageTitle, renderCastleArt } from './castle-art.js';
+import { VOCAB_LIST } from './vocab-data.js?v=1.2';
+import { CASTLE_UPGRADES, getStageTitle, renderCastleArt } from './castle-art.js?v=1.2';
 
 const STORAGE_KEY = 'vocab_11plus_v1_clean';
 const ROUND_SIZE = 10;
