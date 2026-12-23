@@ -1,9 +1,70 @@
-import { VOCAB_LIST } from './vocab-data.js?v=1.2';
-import { CASTLE_UPGRADES, getStageTitle, renderCastleArt } from './castle-art.js?v=1.2';
+import { VOCAB_LIST } from './vocab-data.js?v=1.4';
+import { CASTLE_UPGRADES, getStageTitle, renderCastleArt } from './castle-art.js?v=1.4';
 
 const STORAGE_KEY = 'vocab_11plus_v1_clean';
+const MUSIC_PREF_KEY = 'vocab_11plus_music_muted';
 const ROUND_SIZE = 10;
 const appEl = document.getElementById('app');
+
+// Background music ("Stone Halls at Twilight") + Castle Upgrade celebration song
+const bgMusic = new Audio('Stone_Halls_at_Twilight.mp3');
+bgMusic.loop = true;
+bgMusic.volume = 0.35;
+
+const upgradeMusic = new Audio(encodeURI('Castle upgrade.mp3'));
+upgradeMusic.volume = 0.55;
+
+let musicMuted = localStorage.getItem(MUSIC_PREF_KEY) === '1';
+
+upgradeMusic.addEventListener('ended', () => {
+  if (!musicMuted) {
+    bgMusic.play().catch(() => {});
+  }
+});
+
+function tryPlayMusic() {
+  if (musicMuted || !upgradeMusic.paused) return;
+  if (bgMusic.paused) {
+    bgMusic.play().catch(() => {});
+  }
+}
+
+function playUpgradeSong() {
+  if (musicMuted) return;
+  bgMusic.pause();
+  upgradeMusic.currentTime = 0;
+  upgradeMusic.play().catch(() => {
+    // If playback fails, revert to main music
+    if (!musicMuted) bgMusic.play().catch(() => {});
+  });
+}
+
+function toggleMusic() {
+  musicMuted = !musicMuted;
+  try { localStorage.setItem(MUSIC_PREF_KEY, musicMuted ? '1' : '0'); } catch {}
+  if (musicMuted) {
+    bgMusic.pause();
+    upgradeMusic.pause();
+    upgradeMusic.currentTime = 0;
+  } else {
+    bgMusic.play().catch(() => {});
+  }
+  render();
+}
+
+function renderMusicButton() {
+  return `<button class="music-btn" data-toggle-music aria-label="${musicMuted ? 'Unmute music' : 'Mute music'}" title="${musicMuted ? 'Play music' : 'Mute music'}">${musicMuted ? '🔇' : '🔊'}</button>`;
+}
+
+function wireMusicButton() {
+  const btn = appEl.querySelector('[data-toggle-music]');
+  if (btn) btn.addEventListener('click', toggleMusic);
+}
+
+// Unlock audio on first user interaction (required on iPhone/iPad Safari)
+document.addEventListener('pointerdown', () => {
+  if (!musicMuted && bgMusic.paused && upgradeMusic.paused) tryPlayMusic();
+}, { passive: true });
 
 let progress = loadProgress();
 let view = 'home'; // 'home' | 'quiz' | 'summary' | 'shop'
@@ -134,6 +195,7 @@ function buyNextUpgrade() {
   progress.castleStage = next.stage;
   viewingStage = next.stage;
   justUpgraded = true;
+  playUpgradeSong();
   saveProgress();
   render();
   setTimeout(() => { justUpgraded = false; }, 1000);
@@ -185,7 +247,10 @@ function renderHome() {
   appEl.innerHTML = `
     <div class="top-bar">
       <div class="brand-mini">📚 11+ Word Quiz</div>
-      <div class="pill pill-star">⭐ ${progress.stars}</div>
+      <div class="top-right-group">
+        ${renderMusicButton()}
+        <div class="pill pill-star">⭐ ${progress.stars}</div>
+      </div>
     </div>
 
     <div class="card castle-card">
@@ -233,6 +298,7 @@ function renderHome() {
     </div>
   `;
 
+  wireMusicButton();
   wireStageControls();
   document.getElementById('start-btn').addEventListener('click', () => startRound());
   document.getElementById('open-shop-btn').addEventListener('click', () => { view = 'shop'; render(); });
@@ -253,7 +319,10 @@ function renderShop() {
     <div class="top-bar">
       <button id="shop-back-btn" class="btn btn-secondary btn-sm">← Back</button>
       <div class="pill">🏰 Castle Shop</div>
-      <div class="pill pill-star">⭐ ${progress.stars}</div>
+      <div class="top-right-group">
+        ${renderMusicButton()}
+        <div class="pill pill-star">⭐ ${progress.stars}</div>
+      </div>
     </div>
 
     <div class="card castle-card">
@@ -286,6 +355,7 @@ function renderShop() {
     </div>
   `;
 
+  wireMusicButton();
   wireStageControls();
   document.getElementById('shop-back-btn').addEventListener('click', () => { view = 'home'; render(); });
   const buyBtn = document.getElementById('buy-next-btn');
@@ -305,7 +375,10 @@ function renderQuiz() {
     <div class="top-bar">
       <button id="home-btn" class="btn btn-secondary btn-sm">← Home</button>
       <div class="pill">${round.index + 1} / ${total}</div>
-      <div class="pill pill-star">⭐ ${progress.stars}</div>
+      <div class="top-right-group">
+        ${renderMusicButton()}
+        <div class="pill pill-star">⭐ ${progress.stars}</div>
+      </div>
     </div>
 
     <div class="progress-track">
@@ -343,6 +416,7 @@ function renderQuiz() {
     ` : ''}
   `;
 
+  wireMusicButton();
   document.getElementById('home-btn').addEventListener('click', () => { view = 'home'; render(); });
 
   if (!isMarked) {

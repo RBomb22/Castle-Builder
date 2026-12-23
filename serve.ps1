@@ -19,12 +19,13 @@ $mimeTypes = @{
   ".png"  = "image/png"
   ".jpg"  = "image/jpeg"
   ".jpeg" = "image/jpeg"
+  ".mp3"  = "audio/mpeg"
 }
 
 try {
   while ($listener.IsListening) {
     $ctx = $listener.GetContext()
-    $reqPath = $ctx.Request.Url.AbsolutePath.TrimStart('/')
+    $reqPath = [System.Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath).TrimStart('/')
     if ([string]::IsNullOrWhiteSpace($reqPath)) { $reqPath = "index.html" }
     $filePath = Join-Path $root ($reqPath -replace '/', '\')
 

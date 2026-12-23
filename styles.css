@@ -115,6 +115,30 @@ h1, h2, p { margin: 0; }
   gap: 10px;
 }
 
+.top-right-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.music-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.music-btn:active {
+  transform: scale(0.94);
+}
+
 .pill {
   background: var(--surface);
   border: 1px solid var(--border);
