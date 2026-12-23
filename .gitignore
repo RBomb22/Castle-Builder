@@ -1,0 +1,13 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
+
+# Keep local reference PDFs out of GitHub
+*.pdf
