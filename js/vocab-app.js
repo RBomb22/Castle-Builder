@@ -329,9 +329,13 @@ function renderQuiz() {
     </div>
 
     ${isMarked ? `
-      <div class="example-box">
-        ${round.selected === q.word ? '<strong style="color:#15803d;">+2 ⭐</strong> • ' : '<strong style="color:#dc2626;">-1 ⭐</strong> • '}
-        <strong>${escapeHtml(q.word)}:</strong> "${escapeHtml(q.example)}"
+      <div class="example-box ${round.selected === q.word ? 'correct' : 'wrong'}">
+        <div class="example-header">
+          <span>${round.selected === q.word ? '✅ +2 ⭐' : '❌ -1 ⭐'}</span>
+          <span>•</span>
+          <span>${escapeHtml(q.word)}</span>
+        </div>
+        <div class="example-sentence">“${escapeHtml(q.example)}”</div>
       </div>
       <button id="next-btn" class="btn btn-primary">
         ${round.index + 1 < total ? 'Next Question →' : 'See Summary →'}
