@@ -1,70 +1,67 @@
-import { VOCAB_LIST } from './vocab-data.js?v=1.4';
-import { CASTLE_UPGRADES, getStageTitle, renderCastleArt } from './castle-art.js?v=1.4';
+import { VOCAB_LIST } from './vocab-data.js?v=1.5';
+import { CASTLE_UPGRADES, getStageTitle, renderCastleArt } from './castle-art.js?v=1.5';
 
 const STORAGE_KEY = 'vocab_11plus_v1_clean';
 const MUSIC_PREF_KEY = 'vocab_11plus_music_muted';
 const ROUND_SIZE = 10;
 const appEl = document.getElementById('app');
 
-// Background music ("Stone Halls at Twilight") + Castle Upgrade celebration song
-const bgMusic = new Audio('Stone_Halls_at_Twilight.mp3');
-bgMusic.loop = true;
-bgMusic.volume = 0.35;
-
+// Castle Upgrade celebration song — plays first 17s, then fades to 0 over 2s
+const UPGRADE_BASE_VOL = 0.6;
 const upgradeMusic = new Audio(encodeURI('Castle upgrade.mp3'));
-upgradeMusic.volume = 0.55;
+upgradeMusic.volume = UPGRADE_BASE_VOL;
 
 let musicMuted = localStorage.getItem(MUSIC_PREF_KEY) === '1';
+let upgradeFadeTimeout = null;
+let upgradeFadeInterval = null;
 
-upgradeMusic.addEventListener('ended', () => {
-  if (!musicMuted) {
-    bgMusic.play().catch(() => {});
-  }
-});
-
-function tryPlayMusic() {
-  if (musicMuted || !upgradeMusic.paused) return;
-  if (bgMusic.paused) {
-    bgMusic.play().catch(() => {});
-  }
+function stopUpgradeSong() {
+  if (upgradeFadeTimeout) { clearTimeout(upgradeFadeTimeout); upgradeFadeTimeout = null; }
+  if (upgradeFadeInterval) { clearInterval(upgradeFadeInterval); upgradeFadeInterval = null; }
+  upgradeMusic.pause();
+  upgradeMusic.currentTime = 0;
+  upgradeMusic.volume = UPGRADE_BASE_VOL;
 }
 
 function playUpgradeSong() {
   if (musicMuted) return;
-  bgMusic.pause();
-  upgradeMusic.currentTime = 0;
-  upgradeMusic.play().catch(() => {
-    // If playback fails, revert to main music
-    if (!musicMuted) bgMusic.play().catch(() => {});
-  });
+  stopUpgradeSong();
+  upgradeMusic.play().catch(() => {});
+
+  // Play full volume for 17 seconds, then fade smoothly to 0 over 2 seconds
+  upgradeFadeTimeout = setTimeout(() => {
+    const fadeDurationMs = 2000;
+    const stepMs = 50;
+    const steps = fadeDurationMs / stepMs;
+    let step = 0;
+    upgradeFadeInterval = setInterval(() => {
+      step += 1;
+      const nextVol = Math.max(0, UPGRADE_BASE_VOL * (1 - step / steps));
+      upgradeMusic.volume = nextVol;
+      if (step >= steps) {
+        stopUpgradeSong();
+      }
+    }, stepMs);
+  }, 17000);
 }
 
 function toggleMusic() {
   musicMuted = !musicMuted;
   try { localStorage.setItem(MUSIC_PREF_KEY, musicMuted ? '1' : '0'); } catch {}
   if (musicMuted) {
-    bgMusic.pause();
-    upgradeMusic.pause();
-    upgradeMusic.currentTime = 0;
-  } else {
-    bgMusic.play().catch(() => {});
+    stopUpgradeSong();
   }
   render();
 }
 
 function renderMusicButton() {
-  return `<button class="music-btn" data-toggle-music aria-label="${musicMuted ? 'Unmute music' : 'Mute music'}" title="${musicMuted ? 'Play music' : 'Mute music'}">${musicMuted ? '🔇' : '🔊'}</button>`;
+  return `<button class="music-btn" data-toggle-music aria-label="${musicMuted ? 'Unmute sound' : 'Mute sound'}" title="${musicMuted ? 'Unmute sound' : 'Mute sound'}">${musicMuted ? '🔇' : '🔊'}</button>`;
 }
 
 function wireMusicButton() {
   const btn = appEl.querySelector('[data-toggle-music]');
   if (btn) btn.addEventListener('click', toggleMusic);
 }
-
-// Unlock audio on first user interaction (required on iPhone/iPad Safari)
-document.addEventListener('pointerdown', () => {
-  if (!musicMuted && bgMusic.paused && upgradeMusic.paused) tryPlayMusic();
-}, { passive: true });
 
 let progress = loadProgress();
 let view = 'home'; // 'home' | 'quiz' | 'summary' | 'shop'
