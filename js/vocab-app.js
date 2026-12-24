@@ -1,10 +1,20 @@
-import { VOCAB_LIST } from './vocab-data.js?v=3.8';
-import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=3.8';
+import { VOCAB_LIST } from './vocab-data.js?v=4.5';
+import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=4.5';
 
 const STORAGE_KEY = 'vocab_11plus_v1_clean';
 const MUSIC_PREF_KEY = 'vocab_11plus_music_muted';
 const ROUND_SIZE = 10;
 const appEl = document.getElementById('app');
+
+const GAME_MODES = [
+  { id: 'meaning',  icon: '📖', name: 'Word Vault',   sub: 'Word Meaning' },
+  { id: 'cloze',    icon: '🧩', name: 'Missing Rune', sub: 'Fill the Blank' },
+  { id: 'spelling', icon: '✨', name: 'Spell Check',  sub: 'Spelling' }
+];
+
+function getGameMode(modeId) {
+  return GAME_MODES.find(m => m.id === modeId) || GAME_MODES[0];
+}
 
 // Character upgrade/shop songs (no main theme song)
 // Each song plays until finished; only fades out early when switching between King and Evil Wizard.
@@ -163,7 +173,8 @@ function loadProgress() {
         bestScore: parsed.bestScore || 0,
         roundsPlayed: parsed.roundsPlayed || 0,
         stars: parsed.stars ?? 0,
-        stages
+        stages,
+        mode: parsed.mode || 'meaning'
       };
     }
   } catch {
@@ -176,7 +187,8 @@ function loadProgress() {
     bestScore: 0,
     roundsPlayed: 0,
     stars: 10,
-    stages: { king: 0, wizard: 0 }
+    stages: { king: 0, wizard: 0 },
+    mode: 'meaning'
   };
 }
 
@@ -217,7 +229,105 @@ function shuffle(arr) {
   return copy;
 }
 
-function buildQuestion(item) {
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function makeClozeHtml(example, word) {
+  const re = new RegExp(`\\b${escapeRegex(word)}s?\\b`, 'i');
+  if (re.test(example)) {
+    return escapeHtml(example).replace(
+      new RegExp(`\\b${escapeRegex(word)}s?\\b`, 'i'),
+      '<span class="cloze-blank" aria-label="blank">&nbsp;</span>'
+    );
+  }
+  return escapeHtml(example);
+}
+
+function generateMisspellings(word) {
+  const lower = word.toLowerCase();
+  const candidates = new Set();
+
+  const tryAdd = (w) => {
+    if (w && w !== lower && w.length >= 3 && /^[a-z]+$/.test(w)) {
+      candidates.add(w);
+    }
+  };
+
+  // 1. Common 11+ English spelling pattern traps
+  const rules = [
+    [/ie/g, 'ei'], [/ei/g, 'ie'],
+    [/ance\b/, 'ence'], [/ence\b/, 'ance'],
+    [/ant\b/, 'ent'], [/ent\b/, 'ant'],
+    [/able\b/, 'ible'], [/ible\b/, 'able'],
+    [/tion\b/, 'sion'], [/sion\b/, 'tion'],
+    [/cious\b/, 'tious'], [/tious\b/, 'cious'],
+    [/ous\b/, 'us'], [/ary\b/, 'ery'], [/ery\b/, 'ary'],
+    [/our/, 'or'], [/ea/, 'ee'], [/ee/, 'ea'],
+    [/ph/, 'f'], [/qu/, 'kw'], [/ck/, 'k'],
+    [/sc/, 's'], [/gh/, 'g'], [/c([eiy])/, 's$1'],
+    [/cc/, 'c'], [/mm/, 'm'], [/ss/, 's'], [/ll/, 'l'],
+    [/tt/, 't'], [/pp/, 'p'], [/rr/, 'r'], [/nn/, 'n'], [/ff/, 'f'], [/dd/, 'd']
+  ];
+
+  for (const [pattern, rep] of shuffle(rules)) {
+    if (pattern.test(lower)) {
+      tryAdd(lower.replace(pattern, rep));
+    }
+  }
+
+  // 2. Doubling a single medial consonant (classic 11+ trap: e.g. accomodate / dissappear)
+  const doubleTargets = ['c', 'l', 'm', 'n', 'p', 'r', 's', 't'];
+  for (let i = 1; i < lower.length - 1; i++) {
+    const ch = lower[i];
+    if (doubleTargets.includes(ch) && lower[i - 1] !== ch && lower[i + 1] !== ch) {
+      tryAdd(lower.slice(0, i) + ch + ch + lower.slice(i + 1));
+    }
+  }
+
+  // 3. Drop silent trailing 'e' or swap an unstressed medial vowel
+  if (lower.endsWith('e') && lower.length > 4) {
+    tryAdd(lower.slice(0, -1));
+  }
+  const vowelSwaps = { a: 'e', e: 'i', i: 'e', o: 'u', u: 'o' };
+  for (let i = 1; i < lower.length - 1; i++) {
+    const rep = vowelSwaps[lower[i]];
+    if (rep) tryAdd(lower.slice(0, i) + rep + lower.slice(i + 1));
+  }
+
+  // 4. Fallback: swap two adjacent middle letters
+  if (candidates.size < 2 && lower.length >= 4) {
+    for (let i = 1; i < lower.length - 2; i++) {
+      if (lower[i] !== lower[i + 1]) {
+        tryAdd(lower.slice(0, i) + lower[i + 1] + lower[i] + lower.slice(i + 2));
+      }
+    }
+  }
+
+  return shuffle([...candidates]).slice(0, 2);
+}
+
+function speakWord(word) {
+  if (!('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(word);
+    utter.lang = 'en-GB';
+    utter.rate = 0.9;
+    window.speechSynthesis.speak(utter);
+  } catch {}
+}
+
+function buildQuestion(item, mode = 'meaning') {
+  if (mode === 'spelling') {
+    const wrongSpellings = generateMisspellings(item.word);
+    return {
+      word: item.word,
+      meaning: item.meaning,
+      example: item.example,
+      choices: shuffle([item.word, ...wrongSpellings])
+    };
+  }
   const distractors = shuffle(VOCAB_LIST.filter(w => w.word !== item.word))
     .slice(0, 3)
     .map(w => w.word);
@@ -229,7 +339,8 @@ function buildQuestion(item) {
   };
 }
 
-function startRound(customWords = null) {
+function startRound(customWords = null, modeOverride = null) {
+  const mode = modeOverride || progress.mode || 'meaning';
   let pool;
   if (customWords && customWords.length > 0) {
     pool = shuffle(customWords).slice(0, ROUND_SIZE);
@@ -240,7 +351,8 @@ function startRound(customWords = null) {
   }
 
   round = {
-    questions: pool.map(buildQuestion),
+    mode,
+    questions: pool.map(item => buildQuestion(item, mode)),
     index: 0,
     score: 0,
     starsDelta: 0,
@@ -359,7 +471,7 @@ function renderCharacterSelect() {
       <div class="home-title">📚 11+ Word Quiz</div>
       <p class="home-sub">Choose your character &amp; fortress</p>
       <div class="home-top-actions">
-        <span class="pill pill-star">⭐ ${progress.stars} shared stars</span>
+        <span class="pill pill-star">⭐ ${progress.stars} Stars</span>
         <button id="how-to-play-btn" class="pill pill-help">❓ How to Play</button>
       </div>
     </div>
@@ -402,6 +514,11 @@ function renderCharacterSelect() {
               <div class="how-to-icon">📝</div>
               <div>
                 <div class="how-to-heading">Play 10-Word Rounds.</div>
+                <div class="how-to-modes">
+                  <div>📖 <strong>Word Vault</strong> (Word Meaning)</div>
+                  <div>🧩 <strong>Missing Rune</strong> (Fill the Blank)</div>
+                  <div>✨ <strong>Spell Check</strong> (Spelling)</div>
+                </div>
               </div>
             </div>
             <div class="how-to-row">
@@ -479,8 +596,21 @@ function renderHome() {
       ` : `<div class="next-up-row"><span>🏆 ${char.baseLabel} Complete!</span><strong>10 / 10 ⭐</strong></div>`}
     </div>
 
+    <div class="card mode-box">
+      <div class="mode-box-title">Pick Game Mode</div>
+      <div class="mode-grid">
+        ${GAME_MODES.map(m => `
+          <button class="mode-card ${(progress.mode || 'meaning') === m.id ? 'active' : ''}" data-pick-mode="${m.id}">
+            <span class="mode-icon">${m.icon}</span>
+            <span class="mode-name">${m.name}</span>
+            <span class="mode-sub">${m.sub}</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+
     <div class="btn-stack">
-      <button id="start-btn" class="btn btn-primary">Start 10 Questions →</button>
+      <button id="start-btn" class="btn btn-primary">${getGameMode(progress.mode).icon} Play ${getGameMode(progress.mode).name} (10) →</button>
       ${missedCount > 0 ? `
         <button id="review-missed-btn" class="btn btn-secondary">
           Practice Missed Words (${missedCount})
@@ -503,6 +633,13 @@ function renderHome() {
   wireMusicButton();
   wireStageControls();
   document.getElementById('switch-char-btn').addEventListener('click', () => { view = 'select'; render(); });
+  appEl.querySelectorAll('[data-pick-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      progress.mode = btn.dataset.pickMode;
+      saveProgress();
+      render();
+    });
+  });
   document.getElementById('start-btn').addEventListener('click', () => startRound());
   document.getElementById('open-shop-btn').addEventListener('click', () => { view = 'shop'; render(); });
   const reviewBtn = document.getElementById('review-missed-btn');
@@ -592,14 +729,27 @@ function renderShop() {
  * ========================================================================== */
 function renderQuiz() {
   const q = round.questions[round.index];
+  const mode = round.mode || 'meaning';
+  const modeInfo = getGameMode(mode);
   const total = round.questions.length;
   const isMarked = round.selected !== null;
   const pct = Math.round(((round.index + (isMarked ? 1 : 0)) / total) * 100);
+  const canSpeak = 'speechSynthesis' in window;
+
+  let promptLabel = 'Which word means...';
+  let promptHtml = escapeHtml(q.meaning);
+  if (mode === 'cloze') {
+    promptLabel = '🧩 Fill in the missing word:';
+    promptHtml = makeClozeHtml(q.example, q.word);
+  } else if (mode === 'spelling') {
+    promptLabel = '✨ Pick the correct spelling:';
+    promptHtml = escapeHtml(q.meaning);
+  }
 
   appEl.innerHTML = `
     <div class="top-bar">
       <button id="home-btn" class="btn btn-secondary btn-sm">← Home</button>
-      <div class="pill">${round.index + 1} / ${total}</div>
+      <div class="pill">${modeInfo.icon} ${round.index + 1} / ${total}</div>
       <div class="top-right-group">
         ${renderMusicButton()}
         <div class="pill pill-star">⭐ ${progress.stars}</div>
@@ -611,11 +761,14 @@ function renderQuiz() {
     </div>
 
     <div class="card meaning-card">
-      <div class="meaning-label">Which word means...</div>
-      <div class="meaning-text">${escapeHtml(q.meaning)}</div>
+      <div class="meaning-label">${promptLabel}</div>
+      <div class="meaning-text">${promptHtml}</div>
+      ${mode === 'spelling' && canSpeak ? `
+        <button id="hear-word-btn" class="pill pill-help" style="margin-top:12px;">🔊 Hear Word</button>
+      ` : ''}
     </div>
 
-    <div class="choices-list">
+    <div class="choices-list ${mode === 'spelling' ? 'choices-three' : ''}">
       ${q.choices.map((word, idx) => {
         let cls = 'word-btn';
         if (isMarked) {
@@ -633,6 +786,7 @@ function renderQuiz() {
           <span>•</span>
           <span>${escapeHtml(q.word)}</span>
         </div>
+        ${mode === 'cloze' ? `<div class="example-meaning">${escapeHtml(q.meaning)}</div>` : ''}
         <div class="example-sentence">“${escapeHtml(q.example)}”</div>
       </div>
       <button id="next-btn" class="btn btn-primary">
@@ -643,6 +797,8 @@ function renderQuiz() {
 
   wireMusicButton();
   document.getElementById('home-btn').addEventListener('click', () => { view = 'home'; render(); });
+  const hearBtn = document.getElementById('hear-word-btn');
+  if (hearBtn) hearBtn.addEventListener('click', () => speakWord(q.word));
 
   if (!isMarked) {
     appEl.querySelectorAll('[data-idx]').forEach(btn => {

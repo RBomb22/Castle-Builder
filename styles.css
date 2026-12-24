@@ -888,3 +888,129 @@ h1, h2, p { margin: 0; }
   color: #dc2626;
   font-weight: 900;
 }
+
+/* Game Mode Picker & New Quiz Modes */
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-card:active {
+  transform: scale(0.97);
+}
+
+.mode-card.active {
+  border-color: var(--primary);
+  background: #eff6ff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.14);
+}
+
+.mode-icon {
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.mode-name {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: var(--text);
+}
+
+.mode-card.active .mode-name {
+  color: var(--primary);
+}
+
+.mode-sub {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.cloze-blank {
+  display: inline-block;
+  width: 96px;
+  border-bottom: 3px solid var(--primary);
+  vertical-align: baseline;
+  margin: 0 3px;
+}
+
+.example-meaning {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+@media (min-width: 700px) {
+  .mode-grid {
+    gap: 12px;
+  }
+
+  .mode-card {
+    padding: 14px 10px;
+  }
+
+  .mode-name {
+    font-size: 0.96rem;
+  }
+
+  .mode-sub {
+    font-size: 0.78rem;
+  }
+
+  .choices-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+
+  .choices-list.choices-three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.mode-box {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mode-box-title {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.how-to-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.how-to-modes strong {
+  color: var(--text);
+}
