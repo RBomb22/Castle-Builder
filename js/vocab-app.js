@@ -1,6 +1,6 @@
-import { VOCAB_LIST } from './vocab-data.js?v=4.8';
-import { EXTRA_SPELLING_LIST } from './spelling-data.js?v=4.8';
-import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=4.8';
+import { VOCAB_LIST } from './vocab-data.js?v=4.11';
+import { EXTRA_SPELLING_LIST } from './spelling-data.js?v=4.11';
+import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=4.11';
 
 const SPELLING_POOL = [...VOCAB_LIST, ...EXTRA_SPELLING_LIST];
 
@@ -24,13 +24,13 @@ function getGameMode(modeId) {
 const TRACK_START = { king: 0, wizard: 8 };
 const TRACK_VOL = 0.5;
 const TRACKS = {
-  king: Object.assign(new Audio(encodeURI('Castle upgrade.mp3')), { loop: false, volume: TRACK_VOL }),
+  king: Object.assign(new Audio(encodeURI('Velvet_Banners_Flying.mp3')), { loop: false, volume: TRACK_VOL }),
   wizard: Object.assign(new Audio(encodeURI('Wizard upgrade.mp3')), { loop: false, volume: TRACK_VOL })
 };
 
 let musicMuted = localStorage.getItem(MUSIC_PREF_KEY) === '1';
 let activeTrackKey = null;
-const fadeTimers = { king: null, wizard: null };
+const fadeRafs = { king: null, wizard: null };
 
 function isTrackPlaying(key) {
   const a = TRACKS[key];
@@ -38,9 +38,9 @@ function isTrackPlaying(key) {
 }
 
 function clearFade(key) {
-  if (fadeTimers[key]) {
-    clearInterval(fadeTimers[key]);
-    fadeTimers[key] = null;
+  if (fadeRafs[key]) {
+    cancelAnimationFrame(fadeRafs[key]);
+    fadeRafs[key] = null;
   }
 }
 
@@ -60,7 +60,7 @@ function seekToStart(key) {
   } catch {}
 }
 
-function fadeOutAndStop(key, durationMs = 350) {
+function fadeOutAndStop(key, durationMs = 10000) {
   const a = TRACKS[key];
   clearFade(key);
   if (!a || a.paused) {
@@ -68,72 +68,74 @@ function fadeOutAndStop(key, durationMs = 350) {
     return;
   }
   const startVol = a.volume;
-  const stepMs = 25;
-  const steps = Math.max(1, Math.round(durationMs / stepMs));
-  let step = 0;
-  fadeTimers[key] = setInterval(() => {
-    step += 1;
-    a.volume = Math.max(0, startVol * (1 - step / steps));
-    if (step >= steps) {
-      clearFade(key);
+  const startTime = performance.now();
+
+  function tick(now) {
+    const elapsed = now - startTime;
+    const t = Math.min(1, elapsed / durationMs);
+    // Smooth perceptual curve so volume glides progressively quieter without judder
+    const nextVol = Math.max(0, startVol * Math.pow(1 - t, 2));
+    try { a.volume = nextVol; } catch {}
+    if (t >= 1 || a.paused || a.ended) {
+      fadeRafs[key] = null;
       a.pause();
-      a.volume = TRACK_VOL;
+      try { a.volume = TRACK_VOL; } catch {}
       seekToStart(key);
+      if (activeTrackKey === key) activeTrackKey = null;
+      return;
     }
-  }, stepMs);
+    fadeRafs[key] = requestAnimationFrame(tick);
+  }
+
+  fadeRafs[key] = requestAnimationFrame(tick);
 }
 
-function stopAllMusic() {
+function fadeOutAllMusic(durationMs = 10000) {
   Object.keys(TRACKS).forEach(key => {
-    clearFade(key);
-    const a = TRACKS[key];
-    a.pause();
-    a.volume = TRACK_VOL;
-    seekToStart(key);
+    if (isTrackPlaying(key) && !fadeRafs[key]) {
+      fadeOutAndStop(key, durationMs);
+    }
   });
-  activeTrackKey = null;
 }
 
 function playCharTrack(key) {
   if (musicMuted || !TRACKS[key]) return;
-  // If this character's song is already playing, let it continue until it finishes
-  if (isTrackPlaying(key) && !fadeTimers[key]) {
+  // If this character's song is already playing (and not fading out), let it keep playing
+  if (isTrackPlaying(key) && !fadeRafs[key]) {
     activeTrackKey = key;
     return;
   }
-  // If the other character's song is playing, quickly fade it out
+  // If the other character's song is playing, smoothly fade it out
   Object.keys(TRACKS).forEach(other => {
     if (other !== key && isTrackPlaying(other)) {
-      fadeOutAndStop(other, 350);
+      fadeOutAndStop(other, 800);
     }
   });
+  const wasFadingSame = Boolean(fadeRafs[key]);
   clearFade(key);
   const a = TRACKS[key];
-  a.volume = TRACK_VOL;
-  seekToStart(key);
+  try { a.volume = TRACK_VOL; } catch {}
+  if (!wasFadingSame) seekToStart(key);
   activeTrackKey = key;
   a.play().catch(() => {});
 }
 
 Object.keys(TRACKS).forEach(key => {
   TRACKS[key].addEventListener('ended', () => {
+    clearFade(key);
     if (activeTrackKey === key) activeTrackKey = null;
   });
 });
 
 function syncMusic() {
   if (musicMuted) {
-    stopAllMusic();
+    fadeOutAllMusic(10000);
     return;
   }
   if (view === 'shop') {
     playCharTrack(activeCharId());
   } else if (view === 'quiz') {
-    Object.keys(TRACKS).forEach(key => {
-      if (isTrackPlaying(key) && !fadeTimers[key]) {
-        fadeOutAndStop(key, 3000);
-      }
-    });
+    fadeOutAllMusic(10000);
   }
 }
 
@@ -189,7 +191,7 @@ function loadProgress() {
     missed: [],
     bestScore: 0,
     roundsPlayed: 0,
-    stars: 10,
+    stars: 20,
     stages: { king: 0, wizard: 0 },
     mode: 'meaning'
   };
@@ -212,13 +214,10 @@ function getCurrentStage() {
 }
 
 function selectCharacter(charId) {
-  const otherKey = charId === 'wizard' ? 'king' : 'wizard';
   progress.character = charId;
   viewingStage = getCurrentStage();
   saveProgress();
-  if (isTrackPlaying(otherKey)) {
-    playCharTrack(charId);
-  }
+  playCharTrack(charId);
   view = 'home';
   render();
 }
