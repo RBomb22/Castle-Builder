@@ -1,5 +1,8 @@
-import { VOCAB_LIST } from './vocab-data.js?v=4.5';
-import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=4.5';
+import { VOCAB_LIST } from './vocab-data.js?v=4.8';
+import { EXTRA_SPELLING_LIST } from './spelling-data.js?v=4.8';
+import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=4.8';
+
+const SPELLING_POOL = [...VOCAB_LIST, ...EXTRA_SPELLING_LIST];
 
 const STORAGE_KEY = 'vocab_11plus_v1_clean';
 const MUSIC_PREF_KEY = 'vocab_11plus_music_muted';
@@ -304,7 +307,8 @@ function generateMisspellings(word) {
     }
   }
 
-  return shuffle([...candidates]).slice(0, 2);
+  const isCap = word[0] && word[0] === word[0].toUpperCase() && word[0] !== word[0].toLowerCase();
+  return shuffle([...candidates]).slice(0, 2).map(w => (isCap ? w[0].toUpperCase() + w.slice(1) : w));
 }
 
 function speakWord(word) {
@@ -341,12 +345,13 @@ function buildQuestion(item, mode = 'meaning') {
 
 function startRound(customWords = null, modeOverride = null) {
   const mode = modeOverride || progress.mode || 'meaning';
+  const wordBank = mode === 'spelling' ? SPELLING_POOL : VOCAB_LIST;
   let pool;
   if (customWords && customWords.length > 0) {
     pool = shuffle(customWords).slice(0, ROUND_SIZE);
   } else {
-    const unmastered = VOCAB_LIST.filter(w => !progress.mastered.includes(w.word));
-    const source = unmastered.length >= ROUND_SIZE ? unmastered : VOCAB_LIST;
+    const unmastered = wordBank.filter(w => !progress.mastered.includes(w.word));
+    const source = unmastered.length >= ROUND_SIZE ? unmastered : wordBank;
     pool = shuffle(source).slice(0, ROUND_SIZE);
   }
 
@@ -645,7 +650,8 @@ function renderHome() {
   const reviewBtn = document.getElementById('review-missed-btn');
   if (reviewBtn) {
     reviewBtn.addEventListener('click', () => {
-      const items = VOCAB_LIST.filter(w => progress.missed.includes(w.word));
+      const bank = (progress.mode || 'meaning') === 'spelling' ? SPELLING_POOL : VOCAB_LIST;
+      const items = bank.filter(w => progress.missed.includes(w.word));
       startRound(items);
     });
   }
@@ -869,8 +875,9 @@ function renderSummary() {
   const retryBtn = document.getElementById('retry-missed-btn');
   if (retryBtn) {
     retryBtn.addEventListener('click', () => {
-      const items = VOCAB_LIST.filter(w => missedInRound.some(m => m.word === w.word));
-      startRound(items);
+      const bank = (round.mode || 'meaning') === 'spelling' ? SPELLING_POOL : VOCAB_LIST;
+      const items = bank.filter(w => missedInRound.some(m => m.word === w.word));
+      startRound(items, round.mode);
     });
   }
 }

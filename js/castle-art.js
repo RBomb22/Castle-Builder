@@ -19,11 +19,11 @@ export const CHARACTERS = {
       { stage: 3,  cost: 20, icon: '🚩', name: 'Watchtower & Flags',      desc: 'Add a tall lookout tower with fluttering flags.' },
       { stage: 4,  cost: 25, icon: '🌊', name: 'Sparkling Blue Moat',     desc: 'Dig a shimmering moat around your castle hill.' },
       { stage: 5,  cost: 30, icon: '🌉', name: 'Timber Drawbridge',       desc: 'Add a heavy oak drawbridge with iron chains.' },
-      { stage: 6,  cost: 35, icon: '🌷', name: 'Royal Garden',            desc: 'Plant colourful flowerbeds, trees, and a fountain.' },
-      { stage: 7,  cost: 40, icon: '👑', name: 'Grand Central Keep',      desc: 'Expand the castle with a towering royal keep.' },
-      { stage: 8,  cost: 45, icon: '🕰️', name: 'Royal Clock Tower',       desc: 'Raise a towering clock spire and grand palace turrets.' },
-      { stage: 9,  cost: 50, icon: '✨', name: 'Golden Palace & Falls',   desc: 'Gild every roof in gold with banners and twin waterfalls!' },
-      { stage: 10, cost: 55, icon: '🎆', name: 'Royal Crown & Fireworks', desc: 'Crown the citadel at sunset with a rainbow and fireworks!' }
+      { stage: 6,  cost: 40, icon: '🌷', name: 'Royal Garden',            desc: 'Plant colourful flowerbeds, trees, and a fountain.' },
+      { stage: 7,  cost: 50, icon: '👑', name: 'Grand Central Keep',      desc: 'Expand the castle with a towering royal keep.' },
+      { stage: 8,  cost: 60, icon: '🕰️', name: 'Royal Clock Tower',       desc: 'Raise a towering clock spire and grand palace turrets.' },
+      { stage: 9,  cost: 70, icon: '✨', name: 'Golden Palace & Falls',   desc: 'Gild every roof in gold with banners and twin waterfalls!' },
+      { stage: 10, cost: 80, icon: '🎆', name: 'Royal Crown & Fireworks', desc: 'Crown the citadel at sunset with a rainbow and fireworks!' }
     ]
   },
   wizard: {
@@ -39,11 +39,11 @@ export const CHARACTERS = {
       { stage: 3,  cost: 20, icon: '🧪', name: 'Potion Brewing Tower',    desc: 'Raise a crooked tower puffing emerald potion steam.' },
       { stage: 4,  cost: 25, icon: '💀', name: 'Rope Bridge & Lanterns',  desc: 'Span the cliff chasm with skull lanterns glowing green.' },
       { stage: 5,  cost: 30, icon: '🐦‍⬛', name: 'Twin Raven Spires',       desc: 'Add twin dark spires and swirling purple mist below.' },
-      { stage: 6,  cost: 35, icon: '🦇', name: 'Gargoyle Courtyard',      desc: 'Perch stone gargoyles and gnarled trees on the cliff.' },
-      { stage: 7,  cost: 40, icon: '⛈️', name: 'Dark Obsidian Keep',      desc: 'Raise a huge central keep under crackling storm clouds.' },
-      { stage: 8,  cost: 45, icon: '⚡', name: 'Runic Storm Battlements', desc: 'Add glowing cliff cracks, rune rings, and crimson banners.' },
-      { stage: 9,  cost: 50, icon: '👁️', name: 'Dread Overlord Citadel',  desc: 'Unleash the giant Overlord Orb and swirling storm vortex!' },
-      { stage: 10, cost: 55, icon: '🌋', name: 'Molten Lava Sea',         desc: 'Turn the entire ocean below into a blazing sea of lava!' }
+      { stage: 6,  cost: 40, icon: '🦇', name: 'Gargoyle Courtyard',      desc: 'Perch stone gargoyles and gnarled trees on the cliff.' },
+      { stage: 7,  cost: 50, icon: '⛈️', name: 'Dark Obsidian Keep',      desc: 'Raise a huge central keep under crackling storm clouds.' },
+      { stage: 8,  cost: 60, icon: '⚡', name: 'Runic Storm Battlements', desc: 'Add glowing cliff cracks, rune rings, and crimson banners.' },
+      { stage: 9,  cost: 70, icon: '👁️', name: 'Dread Overlord Citadel',  desc: 'Unleash the giant Overlord Orb and swirling storm vortex!' },
+      { stage: 10, cost: 80, icon: '🌋', name: 'Molten Lava Sea',         desc: 'Turn the entire ocean below into a blazing sea of lava!' }
     ]
   }
 };
@@ -62,5 +62,5 @@ export function getStageTitle(charId, stage) {
 export function renderCastleArt(charId = 'king', stage = 0) {
   const char = getCharacter(charId);
   const s = Math.max(0, Math.min(10, stage));
-  return `<img src="${char.imgPrefix}${s}.jpg?v=4.5" class="castle-img" alt="${getStageTitle(charId, s)}" />`;
+  return `<img src="${char.imgPrefix}${s}.jpg?v=4.8" class="castle-img" alt="${getStageTitle(charId, s)}" />`;
 }
