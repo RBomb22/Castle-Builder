@@ -5,6 +5,13 @@
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#2563eb",
-  "orientation": "portrait",
-  "description": "Simple mobile 11+ vocabulary quiz: match the meaning to 1 of 4 words across 10-question rounds."
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "assets/castle/castle_10.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ],
+  "description": "11+ vocabulary quiz & stronghold builder for iPhone and iPad."
 }

@@ -62,5 +62,5 @@ export function getStageTitle(charId, stage) {
 export function renderCastleArt(charId = 'king', stage = 0) {
   const char = getCharacter(charId);
   const s = Math.max(0, Math.min(10, stage));
-  return `<img src="${char.imgPrefix}${s}.jpg?v=3.0" class="castle-img" alt="${getStageTitle(charId, s)}" />`;
+  return `<img src="${char.imgPrefix}${s}.jpg?v=3.8" class="castle-img" alt="${getStageTitle(charId, s)}" />`;
 }

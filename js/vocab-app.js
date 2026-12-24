@@ -1,5 +1,5 @@
-import { VOCAB_LIST } from './vocab-data.js?v=3.0';
-import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=3.0';
+import { VOCAB_LIST } from './vocab-data.js?v=3.8';
+import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=3.8';
 
 const STORAGE_KEY = 'vocab_11plus_v1_clean';
 const MUSIC_PREF_KEY = 'vocab_11plus_music_muted';
@@ -38,9 +38,11 @@ function seekToStart(key) {
     if (a.readyState >= 1) {
       a.currentTime = startAt;
     } else if (startAt > 0) {
-      a.addEventListener('loadedmetadata', () => {
-        if (a.currentTime < startAt) a.currentTime = startAt;
-      }, { once: true });
+      const jump = () => {
+        try { if (a.currentTime < startAt) a.currentTime = startAt; } catch {}
+      };
+      a.addEventListener('loadedmetadata', jump, { once: true });
+      a.addEventListener('playing', jump, { once: true });
     }
   } catch {}
 }
@@ -113,6 +115,12 @@ function syncMusic() {
   }
   if (view === 'shop') {
     playCharTrack(activeCharId());
+  } else if (view === 'quiz') {
+    Object.keys(TRACKS).forEach(key => {
+      if (isTrackPlaying(key) && !fadeTimers[key]) {
+        fadeOutAndStop(key, 3000);
+      }
+    });
   }
 }
 
@@ -137,6 +145,7 @@ let view = 'select'; // 'select' | 'home' | 'quiz' | 'summary' | 'shop'
 let viewingStage = getCurrentStage();
 let round = null;
 let justUpgraded = false;
+let showHowToPlay = false;
 
 function loadProgress() {
   try {
@@ -349,8 +358,9 @@ function renderCharacterSelect() {
     <div style="text-align:center; padding-top:6px;">
       <div class="home-title">📚 11+ Word Quiz</div>
       <p class="home-sub">Choose your character &amp; fortress</p>
-      <div style="margin-top:8px;">
+      <div class="home-top-actions">
         <span class="pill pill-star">⭐ ${progress.stars} shared stars</span>
+        <button id="how-to-play-btn" class="pill pill-help">❓ How to Play</button>
       </div>
     </div>
 
@@ -373,11 +383,56 @@ function renderCharacterSelect() {
         `;
       }).join('')}
     </div>
+
+    ${showHowToPlay ? `
+      <div class="modal-backdrop" id="how-to-backdrop">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="how-to-title">
+          <div class="modal-header">
+            <h2 id="how-to-title">❓ How to Play</h2>
+            <button id="close-how-to-x" class="modal-close" aria-label="Close">✕</button>
+          </div>
+          <div class="how-to-list">
+            <div class="how-to-row">
+              <div class="how-to-icon">🏰</div>
+              <div>
+                <div class="how-to-heading">Help the King (or Evil Wizard) build their Ultimate Castle!</div>
+              </div>
+            </div>
+            <div class="how-to-row">
+              <div class="how-to-icon">📝</div>
+              <div>
+                <div class="how-to-heading">Play 10-Word Rounds.</div>
+              </div>
+            </div>
+            <div class="how-to-row">
+              <div class="how-to-icon">⭐</div>
+              <div>
+                <div class="how-to-heading">Each correct answer wins <span class="star-gain">+2 Stars</span>.</div>
+                <p>But be careful! Each wrong answer loses <span class="star-loss">-1 Star</span>.</p>
+              </div>
+            </div>
+          </div>
+          <button id="close-how-to-btn" class="btn btn-primary">Got it! 👍</button>
+        </div>
+      </div>
+    ` : ''}
   `;
 
   appEl.querySelectorAll('[data-pick-char]').forEach(btn => {
     btn.addEventListener('click', () => selectCharacter(btn.dataset.pickChar));
   });
+  document.getElementById('how-to-play-btn').addEventListener('click', () => {
+    showHowToPlay = true;
+    render();
+  });
+  if (showHowToPlay) {
+    const close = () => { showHowToPlay = false; render(); };
+    document.getElementById('close-how-to-btn').addEventListener('click', close);
+    document.getElementById('close-how-to-x').addEventListener('click', close);
+    document.getElementById('how-to-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'how-to-backdrop') close();
+    });
+  }
 }
 
 /* ============================================================================
@@ -393,7 +448,7 @@ function renderHome() {
 
   appEl.innerHTML = `
     <div class="top-bar">
-      <button id="switch-char-btn" class="btn btn-secondary btn-sm">${char.icon} ${char.name} ▾</button>
+      <button id="switch-char-btn" class="btn btn-secondary btn-sm">← Back to Menu</button>
       <div class="top-right-group">
         ${renderMusicButton()}
         <div class="pill pill-star">⭐ ${progress.stars}</div>
@@ -502,12 +557,11 @@ function renderShop() {
             <div class="upgrade-icon">${up.icon}</div>
             <div class="upgrade-info">
               <div class="upgrade-name">${up.stage}. ${up.name}</div>
-              <div class="upgrade-desc">${up.desc}</div>
             </div>
             ${unlocked
               ? `<span class="pill pill-score">Built ✓</span>`
               : isNext
-                ? `<button id="buy-next-btn" class="btn btn-gold btn-sm" ${canBuy ? '' : 'disabled'}>⭐ ${up.cost}</button>`
+                ? `<button id="buy-next-btn" class="btn btn-gold btn-sm" ${canBuy ? '' : 'disabled'}>${canBuy ? `Buy ⭐ ${up.cost}` : `⭐ ${up.cost}`}</button>`
                 : `<span class="pill">🔒 ${up.cost}⭐</span>`}
           </div>
         `;
