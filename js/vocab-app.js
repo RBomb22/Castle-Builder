@@ -1,56 +1,125 @@
-import { VOCAB_LIST } from './vocab-data.js?v=1.5';
-import { CASTLE_UPGRADES, getStageTitle, renderCastleArt } from './castle-art.js?v=1.5';
+import { VOCAB_LIST } from './vocab-data.js?v=3.0';
+import { CHARACTERS, getCharacter, getStageTitle, renderCastleArt } from './castle-art.js?v=3.0';
 
 const STORAGE_KEY = 'vocab_11plus_v1_clean';
 const MUSIC_PREF_KEY = 'vocab_11plus_music_muted';
 const ROUND_SIZE = 10;
 const appEl = document.getElementById('app');
 
-// Castle Upgrade celebration song — plays first 17s, then fades to 0 over 2s
-const UPGRADE_BASE_VOL = 0.6;
-const upgradeMusic = new Audio(encodeURI('Castle upgrade.mp3'));
-upgradeMusic.volume = UPGRADE_BASE_VOL;
+// Character upgrade/shop songs (no main theme song)
+// Each song plays until finished; only fades out early when switching between King and Evil Wizard.
+const TRACK_START = { king: 0, wizard: 8 };
+const TRACK_VOL = 0.5;
+const TRACKS = {
+  king: Object.assign(new Audio(encodeURI('Castle upgrade.mp3')), { loop: false, volume: TRACK_VOL }),
+  wizard: Object.assign(new Audio(encodeURI('Wizard upgrade.mp3')), { loop: false, volume: TRACK_VOL })
+};
 
 let musicMuted = localStorage.getItem(MUSIC_PREF_KEY) === '1';
-let upgradeFadeTimeout = null;
-let upgradeFadeInterval = null;
+let activeTrackKey = null;
+const fadeTimers = { king: null, wizard: null };
 
-function stopUpgradeSong() {
-  if (upgradeFadeTimeout) { clearTimeout(upgradeFadeTimeout); upgradeFadeTimeout = null; }
-  if (upgradeFadeInterval) { clearInterval(upgradeFadeInterval); upgradeFadeInterval = null; }
-  upgradeMusic.pause();
-  upgradeMusic.currentTime = 0;
-  upgradeMusic.volume = UPGRADE_BASE_VOL;
+function isTrackPlaying(key) {
+  const a = TRACKS[key];
+  return Boolean(a && !a.paused && !a.ended);
 }
 
-function playUpgradeSong() {
-  if (musicMuted) return;
-  stopUpgradeSong();
-  upgradeMusic.play().catch(() => {});
+function clearFade(key) {
+  if (fadeTimers[key]) {
+    clearInterval(fadeTimers[key]);
+    fadeTimers[key] = null;
+  }
+}
 
-  // Play full volume for 17 seconds, then fade smoothly to 0 over 2 seconds
-  upgradeFadeTimeout = setTimeout(() => {
-    const fadeDurationMs = 2000;
-    const stepMs = 50;
-    const steps = fadeDurationMs / stepMs;
-    let step = 0;
-    upgradeFadeInterval = setInterval(() => {
-      step += 1;
-      const nextVol = Math.max(0, UPGRADE_BASE_VOL * (1 - step / steps));
-      upgradeMusic.volume = nextVol;
-      if (step >= steps) {
-        stopUpgradeSong();
-      }
-    }, stepMs);
-  }, 17000);
+function seekToStart(key) {
+  const a = TRACKS[key];
+  const startAt = TRACK_START[key] || 0;
+  try {
+    if (a.readyState >= 1) {
+      a.currentTime = startAt;
+    } else if (startAt > 0) {
+      a.addEventListener('loadedmetadata', () => {
+        if (a.currentTime < startAt) a.currentTime = startAt;
+      }, { once: true });
+    }
+  } catch {}
+}
+
+function fadeOutAndStop(key, durationMs = 350) {
+  const a = TRACKS[key];
+  clearFade(key);
+  if (!a || a.paused) {
+    if (a) { a.volume = TRACK_VOL; seekToStart(key); }
+    return;
+  }
+  const startVol = a.volume;
+  const stepMs = 25;
+  const steps = Math.max(1, Math.round(durationMs / stepMs));
+  let step = 0;
+  fadeTimers[key] = setInterval(() => {
+    step += 1;
+    a.volume = Math.max(0, startVol * (1 - step / steps));
+    if (step >= steps) {
+      clearFade(key);
+      a.pause();
+      a.volume = TRACK_VOL;
+      seekToStart(key);
+    }
+  }, stepMs);
+}
+
+function stopAllMusic() {
+  Object.keys(TRACKS).forEach(key => {
+    clearFade(key);
+    const a = TRACKS[key];
+    a.pause();
+    a.volume = TRACK_VOL;
+    seekToStart(key);
+  });
+  activeTrackKey = null;
+}
+
+function playCharTrack(key) {
+  if (musicMuted || !TRACKS[key]) return;
+  // If this character's song is already playing, let it continue until it finishes
+  if (isTrackPlaying(key) && !fadeTimers[key]) {
+    activeTrackKey = key;
+    return;
+  }
+  // If the other character's song is playing, quickly fade it out
+  Object.keys(TRACKS).forEach(other => {
+    if (other !== key && isTrackPlaying(other)) {
+      fadeOutAndStop(other, 350);
+    }
+  });
+  clearFade(key);
+  const a = TRACKS[key];
+  a.volume = TRACK_VOL;
+  seekToStart(key);
+  activeTrackKey = key;
+  a.play().catch(() => {});
+}
+
+Object.keys(TRACKS).forEach(key => {
+  TRACKS[key].addEventListener('ended', () => {
+    if (activeTrackKey === key) activeTrackKey = null;
+  });
+});
+
+function syncMusic() {
+  if (musicMuted) {
+    stopAllMusic();
+    return;
+  }
+  if (view === 'shop') {
+    playCharTrack(activeCharId());
+  }
 }
 
 function toggleMusic() {
   musicMuted = !musicMuted;
   try { localStorage.setItem(MUSIC_PREF_KEY, musicMuted ? '1' : '0'); } catch {}
-  if (musicMuted) {
-    stopUpgradeSong();
-  }
+  syncMusic();
   render();
 }
 
@@ -64,8 +133,8 @@ function wireMusicButton() {
 }
 
 let progress = loadProgress();
-let view = 'home'; // 'home' | 'quiz' | 'summary' | 'shop'
-let viewingStage = progress.castleStage;
+let view = 'select'; // 'select' | 'home' | 'quiz' | 'summary' | 'shop'
+let viewingStage = getCurrentStage();
 let round = null;
 let justUpgraded = false;
 
@@ -74,19 +143,32 @@ function loadProgress() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const stages = parsed.stages || {
+        king: Math.max(0, Math.min(10, parsed.castleStage ?? 0)),
+        wizard: 0
+      };
       return {
+        character: parsed.character || null,
         mastered: parsed.mastered || [],
         missed: parsed.missed || [],
         bestScore: parsed.bestScore || 0,
         roundsPlayed: parsed.roundsPlayed || 0,
         stars: parsed.stars ?? 0,
-        castleStage: Math.max(0, Math.min(10, parsed.castleStage ?? 0))
+        stages
       };
     }
   } catch {
     // ignore
   }
-  return { mastered: [], missed: [], bestScore: 0, roundsPlayed: 0, stars: 0, castleStage: 0 };
+  return {
+    character: null,
+    mastered: [],
+    missed: [],
+    bestScore: 0,
+    roundsPlayed: 0,
+    stars: 10,
+    stages: { king: 0, wizard: 0 }
+  };
 }
 
 function saveProgress() {
@@ -95,6 +177,26 @@ function saveProgress() {
   } catch {
     // ignore
   }
+}
+
+function activeCharId() {
+  return progress.character || 'king';
+}
+
+function getCurrentStage() {
+  return progress.stages[activeCharId()] ?? 0;
+}
+
+function selectCharacter(charId) {
+  const otherKey = charId === 'wizard' ? 'king' : 'wizard';
+  progress.character = charId;
+  viewingStage = getCurrentStage();
+  saveProgress();
+  if (isTrackPlaying(otherKey)) {
+    playCharTrack(charId);
+  }
+  view = 'home';
+  render();
 }
 
 function shuffle(arr) {
@@ -186,27 +288,31 @@ function nextQuestion() {
 }
 
 function buyNextUpgrade() {
-  const next = CASTLE_UPGRADES[progress.castleStage];
+  const charId = activeCharId();
+  const char = getCharacter(charId);
+  const currentStage = getCurrentStage();
+  const next = char.upgrades[currentStage];
   if (!next || progress.stars < next.cost) return;
   progress.stars -= next.cost;
-  progress.castleStage = next.stage;
+  progress.stages[charId] = next.stage;
   viewingStage = next.stage;
   justUpgraded = true;
-  playUpgradeSong();
   saveProgress();
   render();
   setTimeout(() => { justUpgraded = false; }, 1000);
 }
 
 function renderStageControls() {
+  const charId = activeCharId();
+  const currentStage = getCurrentStage();
   const canPrev = viewingStage > 0;
-  const canNext = viewingStage < progress.castleStage;
+  const canNext = viewingStage < currentStage;
   return `
     <div class="stage-nav">
       <button class="stage-arrow" data-stage-step="-1" aria-label="Previous stage" ${canPrev ? '' : 'disabled'}>◀</button>
       <div class="stage-nav-label">
-        <strong>${getStageTitle(viewingStage)}</strong>
-        <span>Stage ${viewingStage} of ${progress.castleStage} unlocked</span>
+        <strong>${getStageTitle(charId, viewingStage)}</strong>
+        <span>Stage ${viewingStage} of ${currentStage} unlocked</span>
       </div>
       <button class="stage-arrow" data-stage-step="1" aria-label="Next stage" ${canNext ? '' : 'disabled'}>▶</button>
     </div>
@@ -214,11 +320,11 @@ function renderStageControls() {
 }
 
 function wireStageControls() {
+  const currentStage = getCurrentStage();
   appEl.querySelectorAll('[data-stage-step]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const delta = Number(btn.dataset.stageStep);
-      const next = viewingStage + delta;
-      if (next >= 0 && next <= progress.castleStage) {
+      const next = viewingStage + Number(btn.dataset.stageStep);
+      if (next >= 0 && next <= currentStage) {
         viewingStage = next;
         render();
       }
@@ -227,23 +333,67 @@ function wireStageControls() {
 }
 
 function render() {
-  if (view === 'home') renderHome();
+  if (view === 'select') renderCharacterSelect();
+  else if (view === 'home') renderHome();
   else if (view === 'quiz') renderQuiz();
   else if (view === 'shop') renderShop();
   else renderSummary();
+  syncMusic();
+}
+
+/* ============================================================================
+ * 0. CHARACTER SELECT SCREEN (KING vs EVIL WIZARD)
+ * ========================================================================== */
+function renderCharacterSelect() {
+  appEl.innerHTML = `
+    <div style="text-align:center; padding-top:6px;">
+      <div class="home-title">📚 11+ Word Quiz</div>
+      <p class="home-sub">Choose your character &amp; fortress</p>
+      <div style="margin-top:8px;">
+        <span class="pill pill-star">⭐ ${progress.stars} shared stars</span>
+      </div>
+    </div>
+
+    <div class="char-list">
+      ${Object.values(CHARACTERS).map(char => {
+        const st = progress.stages[char.id] ?? 0;
+        return `
+          <button class="char-card" data-pick-char="${char.id}">
+            <div class="char-preview">
+              ${renderCastleArt(char.id, st)}
+            </div>
+            <div class="char-meta">
+              <div>
+                <div class="char-title">${char.icon} ${char.name}</div>
+                <div class="char-sub">${char.baseLabel} • Stage ${st}/10</div>
+              </div>
+              <span class="pill pill-score">Play →</span>
+            </div>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  appEl.querySelectorAll('[data-pick-char]').forEach(btn => {
+    btn.addEventListener('click', () => selectCharacter(btn.dataset.pickChar));
+  });
 }
 
 /* ============================================================================
  * 1. HOME SCREEN
  * ========================================================================== */
 function renderHome() {
+  const charId = activeCharId();
+  const char = getCharacter(charId);
+  const currentStage = getCurrentStage();
   const missedCount = progress.missed.length;
-  const nextUpgrade = CASTLE_UPGRADES[progress.castleStage];
+  const nextUpgrade = char.upgrades[currentStage];
   const canAffordNext = nextUpgrade && progress.stars >= nextUpgrade.cost;
 
   appEl.innerHTML = `
     <div class="top-bar">
-      <div class="brand-mini">📚 11+ Word Quiz</div>
+      <button id="switch-char-btn" class="btn btn-secondary btn-sm">${char.icon} ${char.name} ▾</button>
       <div class="top-right-group">
         ${renderMusicButton()}
         <div class="pill pill-star">⭐ ${progress.stars}</div>
@@ -252,12 +402,12 @@ function renderHome() {
 
     <div class="card castle-card">
       <div class="castle-frame ${justUpgraded ? 'castle-pop' : ''}">
-        ${renderCastleArt(viewingStage)}
+        ${renderCastleArt(charId, viewingStage)}
       </div>
       ${renderStageControls()}
       <div class="castle-bar">
         <div>
-          <div class="castle-sub">Upgrade ${progress.castleStage} / 10</div>
+          <div class="castle-sub">${char.baseLabel} • Upgrade ${currentStage} / 10</div>
         </div>
         <button id="open-shop-btn" class="btn btn-gold btn-sm">
           ${canAffordNext ? '⬆️ Upgrade!' : '🛒 Shop'}
@@ -271,7 +421,7 @@ function renderHome() {
         <div class="progress-track" style="height:7px;">
           <div class="progress-fill progress-gold" style="width:${Math.min(100, Math.round((progress.stars / nextUpgrade.cost) * 100))}%"></div>
         </div>
-      ` : `<div class="next-up-row"><span>🌈 Castle Complete!</span><strong>10 / 10 ⭐</strong></div>`}
+      ` : `<div class="next-up-row"><span>🏆 ${char.baseLabel} Complete!</span><strong>10 / 10 ⭐</strong></div>`}
     </div>
 
     <div class="btn-stack">
@@ -297,6 +447,7 @@ function renderHome() {
 
   wireMusicButton();
   wireStageControls();
+  document.getElementById('switch-char-btn').addEventListener('click', () => { view = 'select'; render(); });
   document.getElementById('start-btn').addEventListener('click', () => startRound());
   document.getElementById('open-shop-btn').addEventListener('click', () => { view = 'shop'; render(); });
   const reviewBtn = document.getElementById('review-missed-btn');
@@ -309,30 +460,42 @@ function renderHome() {
 }
 
 /* ============================================================================
- * 2. CASTLE SHOP (10 SEQUENTIAL UPGRADES: 10⭐ x5, THEN 15⭐ x5)
+ * 2. STRONGHOLD SHOP (10 SEQUENTIAL UPGRADES: 10⭐ -> 55⭐)
  * ========================================================================== */
 function renderShop() {
+  const charId = activeCharId();
+  const char = getCharacter(charId);
+  const currentStage = getCurrentStage();
+
   appEl.innerHTML = `
     <div class="top-bar">
       <button id="shop-back-btn" class="btn btn-secondary btn-sm">← Back</button>
-      <div class="pill">🏰 Castle Shop</div>
+      <div class="pill">🛒 Shop</div>
       <div class="top-right-group">
         ${renderMusicButton()}
         <div class="pill pill-star">⭐ ${progress.stars}</div>
       </div>
     </div>
 
+    <div class="shop-tabs">
+      ${Object.values(CHARACTERS).map(c => `
+        <button class="shop-tab ${c.id === charId ? 'active' : ''}" data-shop-char="${c.id}">
+          ${c.icon} ${c.name}
+        </button>
+      `).join('')}
+    </div>
+
     <div class="card castle-card">
       <div class="castle-frame ${justUpgraded ? 'castle-pop' : ''}">
-        ${renderCastleArt(viewingStage)}
+        ${renderCastleArt(charId, viewingStage)}
       </div>
       ${renderStageControls()}
     </div>
 
     <div class="upgrade-list">
-      ${CASTLE_UPGRADES.map(up => {
-        const unlocked = progress.castleStage >= up.stage;
-        const isNext = progress.castleStage + 1 === up.stage;
+      ${char.upgrades.map(up => {
+        const unlocked = currentStage >= up.stage;
+        const isNext = currentStage + 1 === up.stage;
         const canBuy = isNext && progress.stars >= up.cost;
         return `
           <div class="upgrade-item ${unlocked ? 'unlocked' : isNext ? 'next-up' : 'locked'}">
@@ -355,6 +518,17 @@ function renderShop() {
   wireMusicButton();
   wireStageControls();
   document.getElementById('shop-back-btn').addEventListener('click', () => { view = 'home'; render(); });
+  appEl.querySelectorAll('[data-shop-char]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextId = btn.dataset.shopChar;
+      if (nextId !== activeCharId()) {
+        progress.character = nextId;
+        viewingStage = getCurrentStage();
+        saveProgress();
+        render();
+      }
+    });
+  });
   const buyBtn = document.getElementById('buy-next-btn');
   if (buyBtn) buyBtn.addEventListener('click', buyNextUpgrade);
 }
@@ -431,9 +605,11 @@ function renderQuiz() {
  * 4. END-OF-TURN SUMMARY SCREEN
  * ========================================================================== */
 function renderSummary() {
+  const char = getCharacter(activeCharId());
+  const currentStage = getCurrentStage();
   const total = round.questions.length;
   const medal = round.score >= 9 ? '🥇' : round.score >= 7 ? '🥈' : round.score >= 5 ? '🥉' : '💪';
-  const nextUpgrade = CASTLE_UPGRADES[progress.castleStage];
+  const nextUpgrade = char.upgrades[currentStage];
   const canAffordNext = nextUpgrade && progress.stars >= nextUpgrade.cost;
   const missedInRound = round.results.filter(r => !r.isCorrect);
   const ordered = [...missedInRound, ...round.results.filter(r => r.isCorrect)];
@@ -449,7 +625,7 @@ function renderSummary() {
 
     <div class="btn-stack">
       ${canAffordNext ? `
-        <button id="summary-shop-btn" class="btn btn-gold">🏰 Upgrade Castle (${nextUpgrade.name}) →</button>
+        <button id="summary-shop-btn" class="btn btn-gold">${char.icon} Upgrade ${char.baseLabel} (${nextUpgrade.name}) →</button>
       ` : ''}
       <button id="play-again-btn" class="btn btn-primary">Play Another 10 →</button>
       ${missedInRound.length > 0 ? `
@@ -457,7 +633,7 @@ function renderSummary() {
           Retry ${missedInRound.length} Missed Word${missedInRound.length > 1 ? 's' : ''}
         </button>
       ` : ''}
-      <button id="back-home-btn" class="btn btn-secondary">🏰 Back to Castle</button>
+      <button id="back-home-btn" class="btn btn-secondary">${char.icon} Back to ${char.baseLabel}</button>
     </div>
 
     <div class="card" style="padding:14px;">
